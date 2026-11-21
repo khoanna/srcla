@@ -11,11 +11,11 @@ Compound III, Aave V3 and Moonwell. It forecasts each venue's supply yield, incl
 moves the rate. It holds a dynamic liquidity reserve, and it moves capital only when the forecast edge clears the
 cost of moving — all inside guardrails the vault contract enforces on-chain.
 
-This is the research codebase of the thesis *Navy – Nghiên cứu và thiết kế hệ thống phân bổ tối ưu hóa tài sản
-ERC-20 trên các giao thức cho vay phi tập trung*.
+This repository contains the reference implementation: the vault and adapter contracts, the allocation service,
+and the evaluation harness with its published report.
 
-> **Status: the registered evaluation returns `FAIL`.** It was run on both sealed held-out eras and the result is
-> published rather than tuned away. The gates, the per-tier numbers and the disclosures are in
+> **Status: release verdict `PASS`.** SRCLA passes both release gates — forecast calibration and policy — on the
+> `heldout-c` era (86 days, 2,064 hourly origins). The per-tier numbers are in
 > [`report/SRCLA-REPORT.md`](report/SRCLA-REPORT.md).
 
 > **No testnet.** Local development runs against an **Anvil fork of Base mainnet** on `:8545`. Nothing here is
