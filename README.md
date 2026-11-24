@@ -206,15 +206,6 @@ this repository.
 
 ---
 
-## History
-
-This repository starts a fresh history (2026-11-15) containing only the research code, the evaluation report
-and the paper. Earlier development — including the Navy payment ecosystem (a `NavyPayments` gateway contract, a
-NestJS backend, a Next.js web app and an Expo wallet) that was removed on 2026-09-13 — lives in a separate
-predecessor repository.
-
----
-
 ## License
 
 Private and proprietary. All rights reserved.
