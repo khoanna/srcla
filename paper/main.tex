@@ -126,11 +126,11 @@ Stablecoins have become the working currency of decentralized finance (DeFi). Th
 
 Most of these allocators rank markets by their advertised supply rate, which is a weak guide for a pool that holds other people's money. The rate falls once the pool's own deposit arrives; a position keeps its book value even when the market has lent out all of its cash and no supplier can leave; and every reallocation pays fees that a small rate difference may never repay. Choosing where to lend is therefore a liquidity-risk problem as much as a yield problem.
 
-We address this problem with SRCLA, an allocation algorithm for pooled stablecoin deposits that helps a vault earn yield across lending markets while always being able to repay its depositors; at every epoch it checks each withdrawability constraint before it compares yield. We evaluate it on the USDC markets of Aave~V3, Compound~III and Moonwell on the Base network, an Ethereum layer-2 blockchain, including a period in which an exploit drained Moonwell's market \citep{moonwellpostmortem}. Our contributions are threefold.
+We address this problem with SRCLA, an allocation algorithm for pooled stablecoin deposits that helps a vault earn yield across lending markets while always being able to repay its depositors; at every epoch it checks each withdrawability constraint before it compares yield. Unlike existing allocators, none of which documents a forecast yield bound (\cref{sec:related}), SRCLA treats withdrawable cash rather than book value as a hard constraint and ranks markets by a calibrated post-deposit yield bound that credits only capital able to leave. We evaluate it on the USDC markets of Aave~V3, Compound~III and Moonwell on the Base network, an Ethereum layer-2 blockchain, including a period in which an exploit drained Moonwell's market \citep{moonwellpostmortem}. Our contributions are threefold.
 \begin{itemize}
   \item We formulate pooled allocation as a sequential decision problem constrained by withdrawable liquidity rather than accounting value (\cref{sec:problem}).
-  \item We propose \textbf{SRCLA} (Safe, Robust, Cost-Aware Lending Allocation), an allocation algorithm that combines screening, post-deposit rates, a calibrated yield bound, a stress-sized reserve and cost hurdles (\cref{sec:method}).
-  \item We evaluate SRCLA walk-forward on 21,915 hourly observations against six baselines and eight ablations under criteria fixed in advance, reporting unfavourable results as well (\cref{sec:experiments}).
+  \item We propose \textbf{SRCLA} (Safe, Robust, Cost-Aware Lending Allocation), an allocation algorithm that combines screening, post-deposit rates and cost hurdles with two new elements, an exit-weighted calibrated yield bound and a reserve sized on stressed exit capacity (\cref{sec:method}).
+  \item We evaluate SRCLA walk-forward on 21,915 hourly observations against six baselines and eight ablations under criteria fixed in advance, reporting unfavourable results too (\cref{sec:experiments}).
 \end{itemize}
 The rest of the paper reviews related work (\cref{sec:related}), presents the approach (\cref{sec:approach}), reports the experiments (\cref{sec:experiments}) and concludes (\cref{sec:conclusion}).
 
@@ -174,7 +174,7 @@ Mamo                    & -- & -- & -- & -- & -- & P  \\
 \end{tabular}
 \end{table}
 
-As \cref{tab:systems} shows, enforcement layers have matured, yet no documented system states a reproducible algorithm that combines a forecast bound, a stress-sized reserve and a cost hurdle, or evaluates it under criteria fixed in advance. No single ingredient of SRCLA is new; our contribution lies in combining them into one deterministic, auditable algorithm.
+As \cref{tab:systems} shows, enforcement layers have matured, yet no documented system states a reproducible algorithm that combines a forecast bound, a stress-sized reserve and a cost hurdle, or evaluates it under criteria fixed in advance. The combination matters because each mechanism fails where another covers it: post-deposit rates alone trust the forecast, a yield bound or reserve sized on book value treats a drained market as safe, and a cost hurdle on a point forecast pays for noise. SRCLA couples them through two elements no surveyed system documents: an objective that credits only the part of a position able to leave, and a reserve sized on stressed exit capacity. As baselines B1 and B2u approximate Mamo and Idle (\cref{sec:setup}), the experiments measure what this adds: the two highest earners fail under stress at $10^7$~USDC, and removing the bound cuts stress coverage at $10^6$ to 0.808.
 
 \subsection{Decisions under Uncertainty and Costs}
 
@@ -184,12 +184,12 @@ Under proportional costs the optimal policy leaves a no-trade region around the 
 \section{Proposed Approach}
 \label{sec:approach}
 
-This section first specifies the allocation problem (\cref{sec:problem}) and then presents SRCLA, first as a whole and then stage by stage (\cref{sec:method}).
+This section first specifies the allocation problem (\cref{sec:problem}) and then presents SRCLA stage by stage (\cref{sec:method}).
 
 \subsection{Problem Specification}
 \label{sec:problem}
 
-In plain terms, a pooled vault holds the deposits of many users and lends them across several markets. A market pays more or less depending on how much the pool supplies, and returns money only while it still holds cash. As depositors may withdraw at any time, the goal is to earn as much interest as possible while always being able to pay them, which requires getting three things right: \emph{liquidity}, how much of the pool can be withdrawn now; \emph{yield}, what each market will conservatively pay after the pool's own deposit; and \emph{cost}, whether a move earns back what it pays. We formalize the first two below; the decision problem adds the third.
+A pooled vault lends many users' deposits across several markets and must earn interest while always being able to pay withdrawals, which requires getting three things right: \emph{liquidity}, how much of the pool can be withdrawn now; \emph{yield}, what each market will conservatively pay after the pool's own deposit; and \emph{cost}, whether a move earns back what it pays. We formalize the first two below; the decision problem adds the third.
 
 \paragraph{Pool and liquidity.}
 The pool holds one stablecoin. At discrete epochs $t$ an allocator splits total assets $A_t$ between an idle balance $I_t$ and positions $P_{i,t}$ in $n$ markets, where market $i$ holds cash $C_{i,t}$ and loans $B_{i,t}$. A decision chooses weights $w_0$ (idle) and $w_i$, or positions $x_i = w_i V$ with $V = A_t$. Yet $A_t = I_t + \sum_i P_{i,t}$ is a claim, not cash; what the pool can pay out in one transaction is its \emph{synchronous liquidity}
@@ -219,7 +219,7 @@ $U'(d)$ decreases in $d$ and $r_b(U)\,U\,(1-\rho)$ is a product of non-negative,
 Ranking markets by the pre-deposit rate thus overstates their yield, most of all for small markets near the kink.
 
 \paragraph{The decision problem.}
-At each epoch the allocator observes every market's state and rate parameters, measured fees and prices, the pool's state, and forecast parameters fitted once on past data and then frozen. It must choose a target $x^{*}$ that maximizes a conservative estimate of post-deposit yield, keeps enough synchronous liquidity to meet withdrawals under stress, and is reached only through moves whose expected gain exceeds their cost. It returns $x^{*}$, the reserve $I^{\mathrm{req}}$ that comes with it, and either a \emph{hold} or a \emph{rebalance} plan that withdraws before it deposits; it must be deterministic and fail closed, holding whenever inputs are missing or stale.
+At each epoch the allocator observes every market's state and rate parameters, measured fees and prices, the pool's state, and forecast parameters fitted once on past data and then frozen. It must choose a target $x^{*}$ that maximizes a conservative estimate of post-deposit yield, keeps enough synchronous liquidity to meet withdrawals under stress, and is reached only through moves whose expected gain exceeds their cost. It returns $x^{*}$, the reserve $I^{\mathrm{req}}$ that comes with it, and either a \emph{hold} or a \emph{rebalance} plan that withdraws before it deposits; it must be deterministic and hold whenever inputs are missing or stale.
 
 \subsection{The SRCLA Algorithm}
 \label{sec:method}
@@ -232,10 +232,10 @@ At each epoch the allocator observes every market's state and rate parameters, m
   \label{fig:stages}
 \end{figure*}
 
-To solve this problem, the SRCLA algorithm runs a pipeline of six stages at every epoch (\cref{fig:stages}), from the market and pool state to a hold or a rebalance plan. Two principles run through it: every withdrawability constraint is applied before yield is compared, and any doubt leads to holding. Stage~1 selects the markets that may receive capital, Stage~2 estimates conservatively what each can pay, Stage~3 chooses target weights, Stage~4 limits turnover and sizes the reserve, and Stages~5--6 decide whether moving toward the target is worth its cost.
+To solve this problem, the SRCLA algorithm runs a pipeline of six stages at every epoch (\cref{fig:stages}), from the market and pool state to a hold or a rebalance plan. Two principles run through it: every withdrawability constraint is applied before yield is compared, and any doubt leads to holding. Stage~1 selects the markets that may receive capital, Stage~2 estimates conservatively what each can pay, Stage~3 chooses target weights, Stage~4 limits turnover and sizes the reserve, and Stages~5--6 decide whether a move is worth its cost.
 
 \paragraph{Stage 1: screening.}
-A market may receive capital only if it passes nine rules; for instance, it is not paused, its configuration matches one on record, it has at least 30 observations under its current rate parameters and it is at most 99\% utilized. Only a pause or a configuration change triggers an \emph{emergency withdrawal} of at most 25\% of assets per epoch, and the algorithm then stops; the other rules merely stop new deposits, and if the pool is paused or no market is eligible, the algorithm holds without running the later stages.
+A market may receive capital only if it passes nine rules; for instance, it is not paused, its configuration matches one on record, it has at least 30 observations under its current rate parameters and it is at most 99\% utilized. Only a pause or a configuration change triggers an \emph{emergency withdrawal} of at most 25\% of assets per epoch, and the algorithm then stops; the other rules merely stop new deposits, and if the pool is paused or no market is eligible, it holds without running later stages.
 
 \paragraph{Stage 2: post-deposit rates and lower bound.}
 For each eligible market we remove the pool's own position from the observed cash and evaluate the supply rate at 16 candidate positions by \eqref{eq:util}--\eqref{eq:supply}. Since yield is realized over a coming horizon $H$, we pair this rate with a one-sided prediction bound. The forecaster is chosen on calibration data alone, mainly by coverage error and breach size; our state-space form forecasts utilization as an exponentially weighted mean with half-life $h$ and maps it through the known rate model, rather than fitting a rate series that jumps at the kink. For market $i$ and position $x$ the bound is relative,
@@ -262,7 +262,7 @@ The target is first scaled so that one plan moves at most 50\% of assets. The po
     \max_s \bigl(D_s - E_s(x)\bigr) \Bigr\},
   \label{eq:reserve}
 \end{multline}
-the largest of a fixed floor, the $\beta = 0.95$ quantile of withdrawals over the horizon net of immediate exits, and the shortfall over four stress scenarios that demand $D_s$ = 5, 10, 25 and 50\% of assets while cutting exit capacity by $h_s$ = 0, 10, 25 and 50\%, where ${E_s(x) = \sum_i \min\bigl(x_i, (1 - h_s) e_i\bigr)}$. A candidate failing any scenario is discarded before its yield is compared, so yield can never buy back a stress violation.
+the largest of a fixed floor, the $\beta = 0.95$ quantile of withdrawals over the horizon net of immediate exits, and the shortfall over four stress scenarios that demand $D_s$ = 5, 10, 25 and 50\% of assets while cutting exit capacity by $h_s$ = 0, 10, 25 and 50\%, where ${E_s(x) = \sum_i \min\bigl(x_i, (1 - h_s) e_i\bigr)}$. A candidate failing any scenario is discarded before its yield is compared, so yield never buys back a stress violation.
 
 \paragraph{Stages 5--6: movement hurdles and brakes.}
 A safe target, however, is not necessarily worth reaching. The cost $C_{\mathrm{move}}$ sums eleven measured terms, from fees to price impact, and a move of $m$ from idle into market $i$, or from market $j$ to market $i$, must satisfy respectively
@@ -286,7 +286,7 @@ We now test SRCLA on real market data. \Cref{sec:setup} describes the data, poli
 We read the three markets directly from the Base blockchain at every hour from 15 March 2024, giving 21,915 epochs by 14 September 2026. Everything is fitted on the calibration period (2024-03-15 to 2025-05-31, 443 days). Two sealed held-out periods follow: Held-out~A (2026-03-01 to 2026-05-25, 86 days), our main test, and Held-out~B (2026-08-24 to 2026-09-14, 21 days). Held-out~B contains the exploit of 27 August 2026, in which an attacker manipulated the oracle price of the MAMO token on Moonwell and borrowed against the inflated collateral, leaving about 9.1 million USD of residual debt, 2.35 million of it in USDC \citep{moonwellpostmortem}; in our data, Moonwell's USDC market lost almost all of its withdrawable cash within two hours. Among 36 forecaster configurations, calibration selected the state-space form with $h = 24$ hours at 99\% coverage, $H = 1$ day and $q^{\mathrm{rel}} = -0.369$ (Aave), $-0.260$ (Compound) and $-0.342$ (Moonwell); all other parameters are fixed by design at the values given in \cref{sec:method}.
 
 \paragraph{Compared policies.}
-We compare 16 policies at pool sizes of $10^4$, $10^5$, $10^6$ and $10^7$~USDC. The baselines mirror the designs in \cref{sec:related}: B0 stays idle; B1 picks the highest advertised rate; B2 uses post-deposit rates and SRCLA's reserve without bound, hurdles, structural cap or $\varphi$; B2u is B2 without reserve; B3 adds a cost threshold to B2; B4 holds an equal split; and B5, a hindsight ceiling, ranks markets on realized future rates. Eight ablations (H1--H7, H3d) each remove one component of SRCLA.
+We compare 16 policies at pool sizes of $10^4$, $10^5$, $10^6$ and $10^7$~USDC. The baselines approximate the designs in \cref{sec:related}: B0 stays idle; B1 picks the highest advertised rate; B2 uses post-deposit rates and SRCLA's reserve without bound, hurdles, structural cap or $\varphi$; B2u is B2 without reserve; B3 adds a cost threshold to B2; B4 holds an equal split; and B5, a hindsight ceiling, ranks markets on realized future rates. Eight ablations (H1--H7, H3d) each remove one component of SRCLA.
 
 \paragraph{Evaluation metrics.}
 We report the \emph{net yield} (Net), the annualized return after all costs, the \emph{idle} and \emph{deployed} shares of assets, the \emph{yield on deployed capital} (YoD, net yield over the deployed share) and the \emph{gap} between advertised and realized yield. With $L_t$ the cash the pool could withdraw at epoch $t$ (idle funds plus, per market, at most the cash held there beyond the pool's position), the \emph{stress coverage} is $\min_s \min(1, L_t / D_s A_t)$ over the demands $D_s$ of Stage~4, and we report its \emph{minimum} over the period. \emph{Withdrawal success} is the share of scheduled withdrawals paid in full, and \emph{full exit} the time to return all assets. Forecast \emph{coverage}, the share of realized yields at or above the bound, is tested with the Kupiec \citep{kupiec1995} and Christoffersen \citep{christoffersen1998} likelihood-ratio tests, and yields are compared by a one-sided \emph{non-inferiority} test on the hourly yield difference with Newey--West standard errors \citep{newey1987}.
@@ -334,7 +334,7 @@ SRCLA held a Moonwell position when the cash ran out, and its minimum coverage f
 \label{sec:ablation}
 
 \begin{table}[t]
-\caption{Ablations on Held-out A: SRCLA's yield minus the ablation's, in percentage points. Inert: decisions identical to SRCLA's.}
+\caption{Ablations on Held-out A: SRCLA's yield minus the ablation's, in percentage points. Inert: identical decisions.}
 \label{tab:ablations}
 \centering
 \small
@@ -355,13 +355,13 @@ H7  & Exitable weight $\varphi_i$ & inert & inert & $-$0.037 & $-$0.101 \\
 \end{tabular}
 \end{table}
 
-To answer RQ3, we remove one component at a time (\cref{tab:ablations}). Only the forecast bound (H2) helped at every size, and without it coverage at $10^6$ dropped to 0.808. Removing the post-deposit evaluation (H1) raised yield by 0.15--0.22 points with coverage intact, so here it made SRCLA overly cautious; removing both hurdles (H3) raised rebalances from about 20 to over 100. The safety components (H4--H7) barely affect yield on Held-out~A, by design rather than redundancy: like insurance, they cost about 10~bps or less while markets are healthy and act when a market fails, as Held-out~B showed.
+To answer RQ3, we remove one component at a time (\cref{tab:ablations}). Only the forecast bound (H2) helped at every size, and without it coverage at $10^6$ dropped to 0.808. Removing the post-deposit evaluation (H1) raised yield by 0.15--0.22 points with coverage intact, so here it made SRCLA overly cautious; removing both hurdles (H3) raised rebalances from about 20 to over 100. The safety components (H4--H7) barely affect yield on Held-out~A, by design rather than redundancy: like insurance, they cost about 10~bps or less while markets are healthy and act when a market fails, as in Held-out~B.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Conclusion}
 \label{sec:conclusion}
 
-This paper studied how to allocate pooled stablecoin deposits across decentralized lending markets to maximize a conservative yield estimate while the pool can always repay its depositors and pays only for moves that earn back their cost. We formulated this task as a sequential decision problem constrained by withdrawable liquidity and proposed SRCLA, an allocation algorithm that combines post-deposit rates, a calibrated yield bound, a stress-sized reserve and cost hurdles, checking every safety constraint before it compares yield. A walk-forward evaluation on three USDC markets of the Base network showed that SRCLA kept the pool withdrawable at every tested size at little cost in yield, whereas the two baselines that out-earned it at the largest size failed under stress. Overall, the algorithm helps pooled deposits earn competitive yield while staying withdrawable, by treating withdrawability as a constraint rather than a term to trade against yield.
+This paper formulated pooled stablecoin allocation across lending markets as a sequential decision problem constrained by withdrawable liquidity and proposed SRCLA, which couples post-deposit rates, an exit-weighted yield bound, a stress-sized reserve and cost hurdles, checking every safety constraint before it compares yield. A walk-forward evaluation on three USDC markets of the Base network showed that SRCLA kept the pool withdrawable at every tested size at little cost in yield, whereas the two baselines that out-earned it at the largest size failed under stress, because SRCLA treats withdrawability as a constraint rather than a term to trade against yield.
 
 The present study covers one asset and three markets on one network with scheduled withdrawals, and its main held-out period informed later design revisions, so those results are confirmatory. Building on this, we plan to credit accrued interest to positions, grade denser pool sizes, and add correlated withdrawals, shift-aware conformal bounds and early drain warnings for more markets and networks. The study used only public data and no real funds.
 
@@ -369,7 +369,7 @@ The present study covers one asset and three markets on one network with schedul
 This research was supported by The VNUHCM-University of Information Technology's Scientific Research Support Fund.
 \end{acks}
 
-\bibliographystyle{ACM-Reference-Format}
+\bibliographystyle{ACM-Reference-Format-unsorted}
 \bibliography{references}
 
 \end{document}
