@@ -73,13 +73,14 @@
     \unvbox\mktitle@bx\par\medskip\centering
     {\large Ngoc Anh Khoa Nguyen\textsuperscript{1,2},
       Nguyen Thuy Anh Truong\textsuperscript{1,2},
-      Toan Tan Nguyen\textsuperscript{1,2}\par}\smallskip
+      Toan Tan Nguyen\textsuperscript{1,2,*}\par}\smallskip
     {\normalsize
       \textsuperscript{1}University of Information Technology, Ho Chi Minh City, Vietnam\par
       \textsuperscript{2}Vietnam National University Ho Chi Minh City, Ho Chi Minh City, Vietnam\par}\smallskip
     {\small \href{mailto:23520750@gm.uit.edu.vn}{23520750@gm.uit.edu.vn},
       \href{mailto:23520082@gm.uit.edu.vn}{23520082@gm.uit.edu.vn},
-      \href{mailto:toannt@uit.edu.vn}{toannt@uit.edu.vn}\par}\bigskip}%
+      \href{mailto:toannt@uit.edu.vn}{toannt@uit.edu.vn}
+      (\textsuperscript{*}Corresponding Author)\par}\bigskip}%
   \endgroup}
 \makeatother
 
@@ -325,6 +326,7 @@ Since later decisions rest on the forecast, we examine it first. On Held-out~A n
 SRCLA met S1--S4 at every size with a minimum stress coverage of 1.000, deploying 94\% of assets below $10^7$ and 80\% at $10^7$. From $10^4$ to $10^7$ its YoD fell from 3.460\% to 3.198\% and its gap widened from 0.10\% to 0.573\%, as \cref{prop:monotone} predicts for a pool that moves the curves it lends into. Others failed where SRCLA did not: at $10^7$, B4 earned the highest yield, 3.627\%, with a minimum coverage of 0.000 and B1 reached only 0.151, and the hindsight ceiling B5 failed S2 at every smaller size.
 
 \paragraph{Non-inferiority (RQ2).}
+\looseness=-1
 Thirteen of fourteen comparisons pass (\cref{tab:noninf}). At $10^7$ the two highest earners, B1 and B4, fail S2, paying for their extra yield with the depositors' ability to withdraw. SRCLA trails B1 and B4 at smaller sizes within the margin, except against B4 at $10^6$ (43.2~bps, $p = 0.280$). An ungraded sweep over 20 sizes further reveals a capacity limit between the tested sizes: SRCLA's minimum coverage falls to 0.677--0.924 between 4 and 8 million USDC.
 
 \paragraph{Held-out B: a market loses its cash.}
@@ -366,7 +368,7 @@ This paper formulated pooled stablecoin allocation across lending markets as a s
 The present study covers one asset and three markets on one network with scheduled withdrawals, and its main held-out period informed later design revisions, so those results are confirmatory. Building on this, we plan to credit accrued interest to positions, grade denser pool sizes, and add correlated withdrawals, shift-aware conformal bounds and early drain warnings for more markets and networks. The study used only public data and no real funds.
 
 \begin{acks}
-This research was supported by The VNUHCM-University of Information Technology's Scientific Research Support Fund.
+This research was funded by University of Information Technology, Vietnam National University Ho Chi Minh City under grant number CS1-2026-80320.
 \end{acks}
 
 \bibliographystyle{ACM-Reference-Format-unsorted}
